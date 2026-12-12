@@ -2,6 +2,8 @@ package com.hongguo.remote.ui.remote
 
 import android.content.Context
 import android.hardware.Sensor
+import android.os.Handler
+import android.os.Looper
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
@@ -22,7 +24,12 @@ import android.webkit.WebView
 class GyroBridge(private val context: Context) {
 
     private val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
-    private val sensor: Sensor? = sensorManager?.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
+    private val sensor: Sensor? =
+        sensorManager?.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
+            ?: sensorManager?.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+
+    /** JS 接口跑在 JavaBridge 线程（没有 Looper），注册传感器与改 View 都必须在主线程。 */
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     private var webView: WebView? = null
 
@@ -40,6 +47,7 @@ class GyroBridge(private val context: Context) {
     private var lastSentX = -1f
     private var lastSentY = -1f
     private var lastFlushAt = 0L
+    private var frames = 0
 
     private val rotation = FloatArray(9)
     private val orientation = FloatArray(3)
@@ -74,7 +82,12 @@ class GyroBridge(private val context: Context) {
             if (Math.abs(smoothX - lastSentX) < 0.002f && Math.abs(smoothY - lastSentY) < 0.002f) return
             lastSentX = smoothX
             lastSentY = smoothY
-            val js = "window.__hgGyroAbs&&window.__hgGyroAbs($smoothX,$smoothY)"
+            frames++
+            val js = if (frames % 12 == 0) {
+                "window.__hgGyroDbg&&window.__hgGyroDbg($frames,$smoothX,$smoothY);window.__hgGyroAbs&&window.__hgGyroAbs($smoothX,$smoothY)"
+            } else {
+                "window.__hgGyroAbs&&window.__hgGyroAbs($smoothX,$smoothY)"
+            }
             webView?.post { runCatching { webView?.evaluateJavascript(js, null) } }
         }
 
@@ -111,19 +124,25 @@ class GyroBridge(private val context: Context) {
         halfRangeY = 12f / s
         recenter()
         wanted = true
-        if (!listening) {
-            listening = sensorManager?.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_GAME) == true
-            Log.i("HgGyro", "start listening=$listening rangeX=$halfRangeX rangeY=$halfRangeY")
+        mainHandler.post {
+            if (!listening) {
+                listening = sensorManager?.registerListener(
+                    listener, sensor, SensorManager.SENSOR_DELAY_GAME, mainHandler
+                ) == true
+                Log.i("HgGyro", "start listening=$listening rangeX=$halfRangeX rangeY=$halfRangeY")
+            }
         }
     }
 
     @JavascriptInterface
     fun stopGyro() {
         wanted = false
-        if (listening) {
-            sensorManager?.unregisterListener(listener)
-            listening = false
-            Log.i("HgGyro", "stop")
+        mainHandler.post {
+            if (listening) {
+                sensorManager?.unregisterListener(listener)
+                listening = false
+                Log.i("HgGyro", "stop")
+            }
         }
         recenter()
     }
@@ -143,15 +162,21 @@ class GyroBridge(private val context: Context) {
     }
 
     fun pause() {
-        if (listening) {
-            sensorManager?.unregisterListener(listener)
-            listening = false
+        mainHandler.post {
+            if (listening) {
+                sensorManager?.unregisterListener(listener)
+                listening = false
+            }
         }
     }
 
     fun resume() {
-        if (wanted && !listening && sensor != null) {
-            listening = sensorManager?.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_GAME) == true
+        mainHandler.post {
+            if (wanted && !listening && sensor != null) {
+                listening = sensorManager?.registerListener(
+                    listener, sensor, SensorManager.SENSOR_DELAY_GAME, mainHandler
+                ) == true
+            }
         }
     }
 }
