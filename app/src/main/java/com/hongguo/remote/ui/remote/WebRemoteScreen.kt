@@ -46,6 +46,7 @@ import com.hongguo.remote.data.RemoteControl
 @Composable
 fun WebRemoteScreen(remote: RemoteControl, onBack: (() -> Unit)?) {
     var webView by remember { mutableStateOf<WebView?>(null) }
+    var gyroBridge by remember { mutableStateOf<GyroBridge?>(null) }
     var swipeRefresh by remember { mutableStateOf<SwipeRefreshLayout?>(null) }
     var loadError by remember { mutableStateOf<String?>(null) }
 
@@ -86,12 +87,35 @@ fun WebRemoteScreen(remote: RemoteControl, onBack: (() -> Unit)?) {
     // 下拉刷新：SwipeRefreshLayout 原生感知 WebView 滚动位置（仅在页面顶部可下拉），
     // Compose 的 PullToRefreshBox 对 AndroidView 内的 WebView 手势不生效，故不用
     val refreshColor = MaterialTheme.colorScheme.primary.toArgb()
+    // 离开页面注销监听；切后台暂停、回前台恢复（页面还想用就继续）
+    // CompositionLocal 的 .current 只能在 @Composable 里读，必须提到 DisposableEffect 外面
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        val lifecycle = lifecycleOwner.lifecycle
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> gyroBridge?.pause()
+                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> gyroBridge?.resume()
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            gyroBridge?.detach()
+            gyroBridge = null
+        }
+    }
+
     AndroidView(
         modifier = Modifier.fillMaxSize(),
         factory = { ctx ->
             // 临时开启远程调试：可用 chrome://inspect 查看页面控制台定位问题
             WebView.setWebContentsDebuggingEnabled(true)
+            // 陀螺仪桥：原生读姿态，回灌给页面已有的 pointer 命令（WebView 里不受安全上下文限制）
+            val gyro = GyroBridge(ctx.applicationContext)
             val wv = WebView(ctx).apply {
+                addJavascriptInterface(gyro, "HongguoRemote")
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 settings.mediaPlaybackRequiresUserGesture = false
@@ -158,6 +182,8 @@ fun WebRemoteScreen(remote: RemoteControl, onBack: (() -> Unit)?) {
                     }
                 loadUrl(targetUrl)
             }
+            gyro.attach(wv)
+            gyroBridge = gyro
             webView = wv
 
             SwipeRefreshLayout(ctx).apply {
