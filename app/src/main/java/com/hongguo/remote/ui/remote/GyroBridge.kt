@@ -27,8 +27,8 @@ class GyroBridge(private val context: Context) {
 
     private var webView: WebView? = null
 
-    /** 角度 → 协议单位：1 单位 ≈ 0.22 屏；一屏大约 35° 手腕转动 */
-    private var unitPerDegree = 0.13f
+    /** 角度 → 协议单位：1 单位 ≈ 0.22 屏。0.055 ≈ 手腕转 80° 走完一屏（原来 0.13 太快） */
+    private var unitPerDegree = 0.055f
     private var listening = false
     /** 页面是否要求开启（后台回来时要按这个意图恢复监听）。 */
     private var wanted = false
@@ -40,6 +40,10 @@ class GyroBridge(private val context: Context) {
     private var pendingX = 0f
     private var pendingY = 0f
     private var lastFlushAt = 0L
+    // 平滑后的偏角；直接发原始差值会抖，尤其手持微颤
+    private var smoothYaw = 0f
+    private var smoothPitch = 0f
+    private var lastMoveAt = 0L
 
     private val rotation = FloatArray(9)
     private val orientation = FloatArray(3)
@@ -58,14 +62,28 @@ class GyroBridge(private val context: Context) {
                 return
             }
             // 偏角相对基准；yaw 会绕 ±180 翻转，先归一到 ±180 再算差
-            val offYaw = normDeg(yaw - baseYaw)
-            val offPitch = (pitch - basePitch).coerceIn(-60f, 60f)
-            val dYaw = offYaw - sentYaw
-            val dPitch = offPitch - sentPitch
-            // 死区：手抖级别（<0.08°）不动光标，否则静止时指针会一直微微抖
-            if (kotlin.math.abs(dYaw) < 0.08f && kotlin.math.abs(dPitch) < 0.08f) return
-            sentYaw = offYaw
-            sentPitch = offPitch
+            val rawYaw = normDeg(yaw - baseYaw)
+            val rawPitch = (pitch - basePitch).coerceIn(-70f, 70f)
+            // 一阶低通：手抖与传感器噪声都压在这里
+            smoothYaw += (rawYaw - smoothYaw) * 0.35f
+            smoothPitch += (rawPitch - smoothPitch) * 0.35f
+            val dYaw = smoothYaw - sentYaw
+            val dPitch = smoothPitch - sentPitch
+            val nowMs = System.currentTimeMillis()
+            // 死区：手抖级别（<0.15°）不动光标
+            if (kotlin.math.abs(dYaw) < 0.15f && kotlin.math.abs(dPitch) < 0.15f) {
+                // 静止够久就把当前姿态当新基准：陀螺仪没有磁力计，yaw 会慢慢漂，
+                // 不补偿的话手不动光标也在走（用户反馈的「到处飘」）
+                if (lastMoveAt != 0L && nowMs - lastMoveAt > 2200L) {
+                    baseYaw = yaw; basePitch = pitch
+                    smoothYaw = 0f; smoothPitch = 0f
+                    sentYaw = 0f; sentPitch = 0f
+                }
+                return
+            }
+            lastMoveAt = nowMs
+            sentYaw = smoothYaw
+            sentPitch = smoothPitch
             // 手机往右转（yaw 增大）光标往右走；抬头（pitch 增大）光标往上走
             pendingX += dYaw * unitPerDegree
             pendingY += -dPitch * unitPerDegree
@@ -113,7 +131,7 @@ class GyroBridge(private val context: Context) {
     @JavascriptInterface
     fun startGyro(sensitivity: Float) {
         if (sensor == null) return
-        unitPerDegree = 0.13f * sensitivity.coerceIn(0.3f, 3.5f)
+        unitPerDegree = 0.055f * sensitivity.coerceIn(0.3f, 3.5f)
         recenter()
         wanted = true
         if (!listening) {
