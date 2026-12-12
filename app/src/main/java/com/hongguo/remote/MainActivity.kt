@@ -3,10 +3,12 @@ package com.hongguo.remote
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -32,6 +34,8 @@ import com.hongguo.remote.ui.viewmodel.RemoteViewModel
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 边到边：底部导航栏延伸到系统手势区，系统栏配色由 Material 自动处理
+        enableEdgeToEdge()
         setContent {
             HongguoRemoteTheme {
                 AppRoot()
@@ -53,7 +57,28 @@ private fun AppRoot() {
     // 扫码 / 控制界面为全屏子页面，不显示底部导航
     val showBottomBar = currentRoute in listOf(Screen.Remote.route, Screen.Mine.route)
 
+    // 标题栏统一放在这里：以前「我的」自己套了一层 Scaffold，遥控页却没有标题栏，两页观感不一样
+    val title = when (currentRoute) {
+        Screen.Remote.route -> "红果遥控"
+        Screen.Mine.route -> "我的"
+        else -> null
+    }
+
     Scaffold(
+        topBar = {
+            if (title != null) {
+                TopAppBar(
+                    title = { Text(title, style = MaterialTheme.typography.titleLarge) },
+                    actions = {
+                        if (currentRoute == Screen.Remote.route) {
+                            IconButton(onClick = { nav.navigate(Screen.Scan.route) }) {
+                                Icon(Icons.Default.QrCodeScanner, contentDescription = "扫码添加遥控器")
+                            }
+                        }
+                    }
+                )
+            }
+        },
         bottomBar = {
             if (showBottomBar) {
                 NavigationBar {

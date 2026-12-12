@@ -4,6 +4,8 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -12,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -45,6 +48,14 @@ fun RemoteListScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        item {
+            Text(
+                "已添加 ${remotes.size} 台设备",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 4.dp, bottom = 2.dp)
+            )
+        }
         items(remotes, key = { it.id }) { remote ->
             SwipeDismissRemoteItem(
                 remote = remote,
@@ -101,31 +112,48 @@ private fun SwipeDismissRemoteItem(
     }
 
     Box(modifier = Modifier.fillMaxWidth()) {
-        // 底层：删除滑块（卡片右滑后从左侧露出）
+        // 底层：删除滑块（卡片右滑后从左侧露出），与卡片同圆角
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .background(Color(0x22D32F2F)),
+                .clip(MaterialTheme.shapes.large)
+                .background(MaterialTheme.colorScheme.errorContainer),
             contentAlignment = Alignment.CenterStart
         ) {
-            TextButton(
-                onClick = {
-                    open = false
-                    scope.launch { settle(0f) }
-                    onRequestDelete()
-                },
-                colors = ButtonDefaults.textButtonColors(
-                    contentColor = MaterialTheme.colorScheme.error
-                )
+            Row(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .padding(start = 20.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.Delete, contentDescription = "删除")
-                Spacer(Modifier.width(4.dp))
-                Text("删除")
+                Icon(
+                    Icons.Default.Delete,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onErrorContainer
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "删除",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onErrorContainer
+                )
             }
+            // 整个滑块区域都可点，别只让文字那一小块能点
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .clickable {
+                        open = false
+                        scope.launch { settle(0f) }
+                        onRequestDelete()
+                    }
+            )
         }
 
         // 上层：卡片内容，可向右拖动
         Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+            shape = MaterialTheme.shapes.large,
             modifier = Modifier
                 .fillMaxWidth()
                 .offset { IntOffset(offsetX.roundToInt(), 0) }
@@ -153,24 +181,48 @@ private fun SwipeDismissRemoteItem(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp),
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    Icons.Default.Tv,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-                Spacer(Modifier.width(16.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(remote.name, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        remote.baseUrl,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                // 片头图标做成圆角胶囊，和系统「列表项」的观感一致
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(MaterialTheme.shapes.medium)
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Default.Tv,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(24.dp)
                     )
                 }
-                Text("进入 ›", color = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        remote.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        // 只显示 host:port：baseUrl 里带着会话 token，一长串甩在列表里既难认也不该露出
+                        "${remote.host}:${remote.port}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Icon(
+                    Icons.Filled.KeyboardArrowRight,
+                    contentDescription = "进入",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }

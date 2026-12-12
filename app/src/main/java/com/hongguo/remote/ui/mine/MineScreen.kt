@@ -27,58 +27,58 @@ import com.hongguo.remote.ui.viewmodel.UpdateState
 fun MineScreen(nav: NavHostController, viewModel: MineViewModel) {
     val updateState by viewModel.updateState.collectAsState()
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("我的") },
-                actions = {
-                    IconButton(onClick = { nav.navigate(Screen.Scan.route) }) {
-                        Icon(Icons.Default.CenterFocusStrong, contentDescription = "添加遥控器")
-                    }
-                }
-            )
-        }
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(16.dp)
+    // 标题栏与「扫码添加」按钮由 MainActivity 的 Scaffold 统一提供，这里只画内容
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp)
+    ) {
+        // 关于：一张卡片里两行（版本 / 更新状态），和系统「设置」页的观感一致
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+            shape = MaterialTheme.shapes.large,
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp)) {
-                    Text("版本信息", style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(12.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { viewModel.checkUpdate() },
-                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-                    ) {
-                        Text("当前版本：", style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            viewModel.versionName,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(Modifier.weight(1f))
-                        Text(
-                            "点击检查更新",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    Spacer(Modifier.height(8.dp))
-                    when (val s = updateState) {
-                        is UpdateState.Checking -> Text("正在检查更新…", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        is UpdateState.Latest -> Text("已是最新版本", color = Color(0xFF188038))
-                        is UpdateState.HasUpdate -> Text("发现新版本 ${s.newVersion}", color = MaterialTheme.colorScheme.error)
-                        is UpdateState.Error -> Text(s.message, color = MaterialTheme.colorScheme.error)
-                        is UpdateState.Idle -> Text("版本号 $viewModel.versionName", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+            Column(Modifier.padding(vertical = 4.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                ) {
+                    Text("当前版本", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    Text(
+                        viewModel.versionName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = updateState !is UpdateState.Checking) { viewModel.checkUpdate() }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                ) {
+                    Text("检查更新", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    Text(
+                        when (val s = updateState) {
+                            is UpdateState.Checking -> "检查中…"
+                            is UpdateState.Latest -> "已是最新"
+                            is UpdateState.HasUpdate -> "有新版本 ${s.newVersion}"
+                            is UpdateState.Error -> "检查失败"
+                            is UpdateState.Idle -> "点一下检查"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = when (val s = updateState) {
+                            is UpdateState.HasUpdate, is UpdateState.Error -> MaterialTheme.colorScheme.error
+                            is UpdateState.Latest -> MaterialTheme.colorScheme.primary
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
                 }
             }
         }
+        }
     }
-}
