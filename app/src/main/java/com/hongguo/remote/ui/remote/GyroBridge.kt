@@ -84,9 +84,9 @@ class GyroBridge(private val context: Context) {
             lastMoveAt = nowMs
             sentYaw = smoothYaw
             sentPitch = smoothPitch
-            // 手机往右转（yaw 增大）光标往右走；抬头（pitch 增大）光标往上走
+            // 手机往右转（yaw 增大）光标往右走；pitch 增大对应低头方向，所以取正号才是「抬头=光标上移」
             pendingX += dYaw * unitPerDegree
-            pendingY += -dPitch * unitPerDegree
+            pendingY += dPitch * unitPerDegree
             flushIfDue()
         }
 
