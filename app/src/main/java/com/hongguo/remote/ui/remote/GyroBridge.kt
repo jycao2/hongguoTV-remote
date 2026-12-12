@@ -5,20 +5,19 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.util.Log
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
-import android.util.Log
 
 /**
- * 陀螺仪（空中鼠标）桥：把手机姿态变化算成光标位移，回灌给网页里已有的 pointer 协议。
+ * 陀螺仪（空中鼠标）桥：把手机姿态换算成**屏幕绝对位置**，回灌给电视的 pointer-abs 命令。
  *
- * 为什么放在 App 而不是网页里：电视遥控页是 http://局域网IP，浏览器在非安全上下文里
- * 不触发 deviceorientation；WebView 里由原生读传感器就没有这条限制，也不用给电视装证书。
+ * 为什么用绝对而不是相对位移：相对位移要电视端一路累加，丢一帧、抖一下、撞一次死区，
+ * 误差就永久留在光标位置上；绝对映射每帧都给目标坐标，手往哪儿指光标就在哪儿，
+ * 抬手就能到角落，也不会越走越偏（2026-12-13 用户反馈「不流畅、到不了位置」后改的）。
  *
- * 姿态用 TYPE_GAME_ROTATION_VECTOR（陀螺仪+加速度计，不依赖磁力计）：拿到的是「相对姿态」，
- * 记一个基准姿态后用「相对基准的偏角」算位移，所以静止时不会自己漂，且「归中」只是重置基准。
- *
- * 页面侧只需要：window.__hgGyro(dx,dy) 收到位移、调用 HongguoRemote.startGyro/stopGyro/recenter。
+ * 姿态用 TYPE_GAME_ROTATION_VECTOR（陀螺仪+加速度计，不需要磁力计）：
+ * 启动/归中时记一个基准姿态，之后按「相对基准的偏角」线性映射到屏幕比例。
  */
 class GyroBridge(private val context: Context) {
 
@@ -27,23 +26,20 @@ class GyroBridge(private val context: Context) {
 
     private var webView: WebView? = null
 
-    /** 角度 → 协议单位：1 单位 ≈ 0.22 屏。0.055 ≈ 手腕转 80° 走完一屏（原来 0.13 太快） */
-    private var unitPerDegree = 0.055f
+    /** 灵敏度 1.0 时：横向 ±22° 覆盖整屏，纵向 ±12°（电视 16:9，竖向不需要转那么多） */
+    private var halfRangeX = 22f
+    private var halfRangeY = 12f
+
     private var listening = false
-    /** 页面是否要求开启（后台回来时要按这个意图恢复监听）。 */
     private var wanted = false
 
     private var baseYaw = Float.NaN
     private var basePitch = Float.NaN
-    private var sentYaw = 0f
-    private var sentPitch = 0f
-    private var pendingX = 0f
-    private var pendingY = 0f
+    private var smoothX = 0.5f
+    private var smoothY = 0.5f
+    private var lastSentX = -1f
+    private var lastSentY = -1f
     private var lastFlushAt = 0L
-    // 平滑后的偏角；直接发原始差值会抖，尤其手持微颤
-    private var smoothYaw = 0f
-    private var smoothPitch = 0f
-    private var lastMoveAt = 0L
 
     private val rotation = FloatArray(9)
     private val orientation = FloatArray(3)
@@ -57,37 +53,29 @@ class GyroBridge(private val context: Context) {
             if (baseYaw.isNaN()) {
                 baseYaw = yaw
                 basePitch = pitch
-                sentYaw = 0f
-                sentPitch = 0f
                 return
             }
-            // 偏角相对基准；yaw 会绕 ±180 翻转，先归一到 ±180 再算差
-            val rawYaw = normDeg(yaw - baseYaw)
-            val rawPitch = (pitch - basePitch).coerceIn(-70f, 70f)
-            // 一阶低通：手抖与传感器噪声都压在这里
-            smoothYaw += (rawYaw - smoothYaw) * 0.35f
-            smoothPitch += (rawPitch - smoothPitch) * 0.35f
-            val dYaw = smoothYaw - sentYaw
-            val dPitch = smoothPitch - sentPitch
-            val nowMs = System.currentTimeMillis()
-            // 死区：手抖级别（<0.15°）不动光标
-            if (kotlin.math.abs(dYaw) < 0.15f && kotlin.math.abs(dPitch) < 0.15f) {
-                // 静止够久就把当前姿态当新基准：陀螺仪没有磁力计，yaw 会慢慢漂，
-                // 不补偿的话手不动光标也在走（用户反馈的「到处飘」）
-                if (lastMoveAt != 0L && nowMs - lastMoveAt > 2200L) {
-                    baseYaw = yaw; basePitch = pitch
-                    smoothYaw = 0f; smoothPitch = 0f
-                    sentYaw = 0f; sentPitch = 0f
-                }
-                return
-            }
-            lastMoveAt = nowMs
-            sentYaw = smoothYaw
-            sentPitch = smoothPitch
-            // 手机往右转（yaw 增大）光标往右走；pitch 增大对应低头方向，所以取正号才是「抬头=光标上移」
-            pendingX += dYaw * unitPerDegree
-            pendingY += dPitch * unitPerDegree
-            flushIfDue()
+            val offYaw = normDeg(yaw - baseYaw)                       // 左右指
+            val offPitch = (pitch - basePitch).coerceIn(-45f, 45f)    // 上下指
+
+            // 目标比例：0..1（左上角为 0,0）
+            val u = (offYaw / halfRangeX).coerceIn(-1f, 1f)
+            val v = (-offPitch / halfRangeY).coerceIn(-1f, 1f)        // pitch 增大 = 低头 = 光标下移
+            val targetX = (u + 1f) / 2f
+            val targetY = (1f - v) / 2f
+
+            // 一阶低通：压手抖；系数别太低，否则大范围挥动会有「拖影」
+            smoothX += (targetX - smoothX) * 0.5f
+            smoothY += (targetY - smoothY) * 0.5f
+
+            val now = System.currentTimeMillis()
+            if (now - lastFlushAt < 33L) return
+            lastFlushAt = now
+            if (Math.abs(smoothX - lastSentX) < 0.002f && Math.abs(smoothY - lastSentY) < 0.002f) return
+            lastSentX = smoothX
+            lastSentY = smoothY
+            val js = "window.__hgGyroAbs&&window.__hgGyroAbs($smoothX,$smoothY)"
+            webView?.post { runCatching { webView?.evaluateJavascript(js, null) } }
         }
 
         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
@@ -98,21 +86,8 @@ class GyroBridge(private val context: Context) {
     }
 
     fun detach() {
-        stop()
+        stopGyro()
         webView = null
-    }
-
-    private fun flushIfDue() {
-        val now = System.currentTimeMillis()
-        if (now - lastFlushAt < 45L) return
-        if (kotlin.math.abs(pendingX) < 0.004f && kotlin.math.abs(pendingY) < 0.004f) return
-        lastFlushAt = now
-        val dx = pendingX.coerceIn(-1f, 1f)
-        val dy = pendingY.coerceIn(-1f, 1f)
-        pendingX = 0f
-        pendingY = 0f
-        val js = "window.__hgGyro&&window.__hgGyro($dx,$dy)"
-        webView?.post { runCatching { webView?.evaluateJavascript(js, null) } }
     }
 
     private fun normDeg(value: Float): Float {
@@ -127,33 +102,46 @@ class GyroBridge(private val context: Context) {
     @JavascriptInterface
     fun gyroSupported(): Boolean = sensor != null
 
-    /** sensitivity 取页面「指针速度」滑杆（0.4~3.0），直接乘到单位换算上。 */
+    /** sensitivity 取页面「指针速度」滑杆：越大，同样手腕角度走过的屏幕越大。 */
     @JavascriptInterface
     fun startGyro(sensitivity: Float) {
         if (sensor == null) return
-        unitPerDegree = 0.055f * sensitivity.coerceIn(0.3f, 3.5f)
+        val s = sensitivity.coerceIn(0.4f, 3f)
+        halfRangeX = 22f / s
+        halfRangeY = 12f / s
         recenter()
         wanted = true
         if (!listening) {
             listening = sensorManager?.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_GAME) == true
-            Log.i("HgGyro", "start listening=$listening unit=$unitPerDegree")
+            Log.i("HgGyro", "start listening=$listening rangeX=$halfRangeX rangeY=$halfRangeY")
         }
     }
 
     @JavascriptInterface
-    fun stopGyro() = stop()
+    fun stopGyro() {
+        wanted = false
+        if (listening) {
+            sensorManager?.unregisterListener(listener)
+            listening = false
+            Log.i("HgGyro", "stop")
+        }
+        recenter()
+    }
 
+    /**
+     * 归中：把当前姿态当作「屏幕正中」（重新标定中位）。
+     * 绝对映射下这就是「我现在指着哪，哪就是中心」，页面同时会发 center 指令把光标摆回中间。
+     */
     @JavascriptInterface
     fun recenter() {
         baseYaw = Float.NaN
         basePitch = Float.NaN
-        sentYaw = 0f
-        sentPitch = 0f
-        pendingX = 0f
-        pendingY = 0f
+        smoothX = 0.5f
+        smoothY = 0.5f
+        lastSentX = -1f
+        lastSentY = -1f
     }
 
-    /** 切到后台：暂停监听，但记住页面还想用，回前台自动恢复。 */
     fun pause() {
         if (listening) {
             sensorManager?.unregisterListener(listener)
@@ -165,15 +153,5 @@ class GyroBridge(private val context: Context) {
         if (wanted && !listening && sensor != null) {
             listening = sensorManager?.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_GAME) == true
         }
-    }
-
-    private fun stop() {
-        wanted = false
-        if (listening) {
-            sensorManager?.unregisterListener(listener)
-            listening = false
-            Log.i("HgGyro", "stop")
-        }
-        recenter()
     }
 }
