@@ -114,6 +114,7 @@ fun WebRemoteScreen(remote: RemoteControl, onBack: (() -> Unit)?) {
             WebView.setWebContentsDebuggingEnabled(true)
             // 陀螺仪桥：原生读姿态，回灌给页面已有的 pointer 命令（WebView 里不受安全上下文限制）
             val gyro = GyroBridge(ctx.applicationContext)
+            gyro.bindActivity(ctx.findActivity())
             val wv = WebView(ctx).apply {
                 addJavascriptInterface(gyro, "HongguoRemote")
                 settings.javaScriptEnabled = true

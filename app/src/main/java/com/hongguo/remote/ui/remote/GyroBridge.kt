@@ -1,6 +1,9 @@
 package com.hongguo.remote.ui.remote
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
 import android.hardware.Sensor
 import android.os.Handler
 import android.os.Looper
@@ -32,6 +35,7 @@ class GyroBridge(private val context: Context) {
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private var webView: WebView? = null
+    private var activity: Activity? = null
 
     /** 灵敏度 1.0 时：横向 ±22° 覆盖整屏，纵向 ±12°（电视 16:9，竖向不需要转那么多） */
     private var halfRangeX = 22f
@@ -98,9 +102,16 @@ class GyroBridge(private val context: Context) {
         webView = view
     }
 
+    /** 锁竖屏要真 Activity，applicationContext 改不了方向。 */
+    fun bindActivity(host: Activity?) {
+        activity = host
+    }
+
     fun detach() {
         stopGyro()
+        mainHandler.post { activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
         webView = null
+        activity = null
     }
 
     private fun normDeg(value: Float): Float {
@@ -130,6 +141,21 @@ class GyroBridge(private val context: Context) {
                     listener, sensor, SensorManager.SENSOR_DELAY_GAME, mainHandler
                 ) == true
                 Log.i("HgGyro", "start listening=$listening rangeX=$halfRangeX rangeY=$halfRangeY")
+            }
+        }
+    }
+
+    /**
+     * 指向模式要求竖屏：躺着/横着拿手机时页面跟着转会把方向轮盘挤变形，
+     * 干脆由页面请求锁定。关闭时恢复系统默认（不强制横竖）。
+     */
+    @JavascriptInterface
+    fun lockOrientation(portrait: Boolean) {
+        mainHandler.post {
+            activity?.requestedOrientation = if (portrait) {
+                ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            } else {
+                ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             }
         }
     }
@@ -179,4 +205,14 @@ class GyroBridge(private val context: Context) {
             }
         }
     }
+}
+
+/** 从 Compose 的 Context 里找出真正的 Activity（可能被 ContextThemeWrapper 包着）。 */
+fun Context.findActivity(): Activity? {
+    var c: Context = this
+    while (c is ContextWrapper) {
+        if (c is Activity) return c
+        c = c.baseContext
+    }
+    return null
 }
