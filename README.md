@@ -13,9 +13,28 @@
 | 产品线 | 状态 | 入口 |
 | --- | --- | --- |
 | **H5 / PWA**（`web/`） | 主线，持续迭代 | https://hongguo-remote-h5.app.workbuddy.host/?sharecode=G3AWH3OYSU |
-| **Android 原生**（`app/`） | v1.0.9 已交付，转为离线备份 | [下载 arm64 APK](https://github.com/jycao2/hongguoTV-remote/releases/download/v1.0.9/hongguo-remote-1.0.9-arm64-v8a.apk) |
+| **Android 原生**（`app/`） | v1.1.0：新增**指向模式**（手机当空中鼠标）、界面与 H5 统一 | [下载 arm64 APK](https://github.com/jycao2/hongguoTV-remote/releases/download/v1.1.0/hongguo-remote-1.1.0-arm64-v8a.apk) |
 
 两条线的交互模型一致：扫码 → 命名 → 保存 → 点条目进遥控页。核心体验都是 **WebView / 浏览器直接加载扫码得到的那条局域网网址**——遥控界面与按键协议都由电视端 APK 内置的页面与局域网服务实现，本仓库管理的是「入口地址」，不碰按键逻辑。
+
+## v1.1.0 更新要点
+
+- **指向模式（陀螺仪空中鼠标）**：遥控页「触摸」页顶部开关打开后，手机变成指向器——手机指哪，电视上的光标就在哪（`pointer-abs` 绝对坐标，不累积误差）；开启期间锁定竖屏、隐藏触控板、方向轮盘居中；切到「遥控/播放」页自动关闭并收起光标。
+  - 只能在本 App 内使用：电视遥控页是 http://局域网地址，浏览器在非安全上下文里读不到传感器；App 用原生传感器桥（`HongguoRemote` JS 接口）绕开这条限制。
+- **界面与 H5 完全一致**：品牌顶栏（电视图标 + 红果遥控 + 扫一扫）、渐变卡片 + 「进入 ›」胶囊 + ✕ 删除、空态、命名/删除/更新弹窗、扫码页，全部照 `web/` 那套设计语言重做；固定深色主题，系统栏与页面同色。
+- **电视端配套**：需要 `hongguoTV` ≥ `0.37.4-ptr30`（提供 `/caps`、`pointer-abs`、`pointer.center|hide`）；旧电视会自动退回相对位移，功能可用但手感差。
+
+## 构建与版本号
+
+```bash
+# 测试包（版本名带 -betaN）
+./gradlew :app:assembleRelease -Pbeta=1     # → 1.1.0-beta1
+
+# 正式包（不带后缀）
+./gradlew :app:assembleRelease              # → 1.1.0
+```
+
+`versionCode` 与版本名分开维护（`app/build.gradle.kts`），测试包与正式包共用同一个 `versionCode`，覆盖安装不会降级。
 
 ## 配套仓库与协作关系
 
