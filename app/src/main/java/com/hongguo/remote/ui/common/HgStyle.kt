@@ -13,9 +13,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -60,7 +63,13 @@ fun HgHeader(
     scanText: String? = null,
     onScan: (() -> Unit)? = null
 ) {
-    Column(Modifier.fillMaxWidth().background(Hg.Bg.copy(alpha = 0.92f))) {
+    // 自定义顶栏不会自动吃 insets，必须自己让出状态栏高度，否则时间/信号压在标题上
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(Hg.Bg.copy(alpha = 0.92f))
+            .statusBarsPadding()
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -75,11 +84,12 @@ fun HgHeader(
                         .background(Brush.linearGradient(listOf(Hg.Red2, Hg.Red))),
                     contentAlignment = Alignment.Center
                 ) {
-                    // 白色播放三角，和 H5 的 logo-mark 一致
-                    Box(
-                        Modifier
-                            .size(width = 8.dp, height = 11.dp)
-                            .background(Color.White.copy(alpha = 0.95f), RoundedCornerShape(2.dp))
+                    // 电视端图标（白电视），和 H5 左上角保持一致
+                    Icon(
+                        Icons.Filled.Tv,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(17.dp)
                     )
                 }
                 Spacer(Modifier.width(9.dp))
