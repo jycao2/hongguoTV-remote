@@ -75,6 +75,8 @@ kotlin-tv/core/src/main/resources/remote.html                       遥控页面
 - **遥控页**：加载电视端 hongguoTV 提供的遥控页面，支持下拉刷新、物理/侧滑返回时先走网页历史再退出、加载失败显示「无法连接到电视」错误页并可重试
 - **添加到桌面（H5）**：底部引导条 + 分步教程 + 悬浮按钮三层引导；按 UA 识别夸克 / UC / QQ / 小米 / OPPO / vivo / 华为 / Edge / 微信内置 / iOS Safari，各给真实菜单路径；Android Chrome 拦截 `beforeinstallprompt` 直接拉起系统安装框
 - **拍照识别兜底（H5）**：摄像头不可用的浏览器（典型是夸克）可用 `<label for>` 调起系统相机拍一张，再用 jsQR 从照片解码
+- **指向模式（v1.1.0，仅 Android）**：遥控页「触摸」页顶部开关打开后，手机变成**空中鼠标**——App 原生读陀螺仪姿态、换算成屏幕绝对坐标，经 `HongguoRemote` JS 桥回灌给电视页的 `pointer-abs` 命令；开启期间锁定竖屏、隐藏触控板、方向轮盘居中，切到「遥控/播放」页自动关闭并收起光标
+- **界面与 H5 统一（v1.1.0）**：品牌顶栏（电视图标 + 红果 遥控 + 扫一扫）、渐变卡片 + 「进入 ›」+ ✕ 删除、空态、命名/删除/更新弹窗、扫码页全部照 `web/` 的设计语言重做；固定深色主题，系统栏与页面同色、顶栏让出状态栏高度
 - **WiFi 前置提示**：空态页与扫码页都提示「手机需与电视连接同一 WiFi」
 
 ## 快速开始
@@ -104,6 +106,8 @@ python -c "import re;h=open('web/index.html',encoding='utf-8').read();open('_app
 
 发布：把 `web/` 目录作为静态站点发布到内置托管服务（domainPrefix 固定为 `hongguo-remote-h5`，域名不变）。纯静态发布不消耗资源点，链接长期有效，只有手动下线/删除才会失效。
 
+> **发布必须用当初创建该应用的账号**：应用一旦被某个 WorkBuddy 账号创建，另一个账号发布同一目录会返回 `SITES_ACCOUNT_MISMATCH`（应用不属于调用方），重试、换参数都无效；原来的分享链接不受影响。换账号解决，不要新建应用（链接与二维码会变）。
+
 ### Android
 
 工作区没有 `gradlew`，用本机缓存的 Gradle 8.14.3 直接构建（首次会自动下载 AGP 与依赖）：
@@ -124,6 +128,15 @@ python -c "import re;h=open('web/index.html',encoding='utf-8').read();open('_app
 adb install -r app/build/outputs/apk/release/app-arm64-v8a-release.apk
 ```
 
+版本名规则（测试包与正式包分开）：
+
+```bash
+gradle assembleRelease -Pbeta=1    # → 1.1.0-beta1（测试包）
+gradle assembleRelease             # → 1.1.0（正式包，无后缀）
+```
+
+两者共用同一个 `versionCode`（当前 14），覆盖安装不会降级。
+
 ## 目录结构
 
 ```
@@ -139,10 +152,12 @@ hongguo_remote/
 │           ├── data/                     Room：实体 / DAO / 数据库 / 仓库
 │           ├── qr/QrParser.kt            二维码三种格式解析
 │           ├── ui/common/QrScanner.kt    CameraX + ML Kit 扫码界面
-│           ├── ui/remote/                空态 / 列表 / 命名弹窗 / 扫码路由 / WebView 遥控页
+│           ├── ui/common/HgStyle.kt      H5 设计语言的 Compose 版（色板 / 顶栏 / 弹窗 / 输入框）
+│           ├── ui/remote/                空态 / 列表 / 命名弹窗 / 扫码路由 / WebView 遥控页 / 陀螺仪桥
+│           │                              （GyroBridge.kt：传感器 → pointer-abs 绝对坐标）
 │           ├── ui/mine/MineScreen.kt     「我的」：扫一扫、版本号
 │           ├── ui/viewmodel/             RemoteViewModel / MineViewModel
-│           └── ui/theme/                 深色主题
+│           └── ui/theme/                 深色主题（H5 同款色板，固定深色）
 ├── web/                                  H5 / PWA
 │   ├── template.html                     源文件（含 __JSQR__ / __ICON180__ / __MANIFEST__ 占位符）
 │   ├── jsqr.js                           纯 JS 二维码解码库（构建时内联）
@@ -162,7 +177,7 @@ hongguo_remote/
 | 存储 | Room 2.6.1（Android）／ localStorage（H5，键 `hg_remotes_v1`） |
 | 扫码 | ML Kit barcode-scanning 17.2.0 + CameraX 1.3.1（Android）／ jsQR（H5） |
 | 遥控页 | WebView（Android）／ 直接跳转页面（H5） |
-| SDK | compileSdk 34、minSdk 24、targetSdk 34；versionCode 10、versionName 1.0.9 |
+| SDK | compileSdk 34、minSdk 24、targetSdk 34；versionCode 14、versionName 1.1.0 |
 
 ## 二维码格式
 
@@ -199,6 +214,10 @@ Android 用 Room，实体 `RemoteControl` 字段为 `id / name / host / port / b
 | APK 32.5 MB 过大 | Compose 图标库 + ML Kit 各架构 `.so` 全打包 | R8 混淆 + `shrinkResources` + ABI splits，总体降到 7.5 MB（-77%） |
 | Compose 编译器版本错配 | Kotlin 1.9.x 与 Compose compiler 扩展版本不对应 | 升级到 Kotlin 2.0.21 并使用 `org.jetbrains.kotlin.plugin.compose`（编译器内置于 Kotlin 版本） |
 | `PullToRefreshBox` 下拉无反应 | WebView 不参与 Compose 嵌套滚动 | 换 `SwipeRefreshLayout` 包裹 WebView |
+| 开了陀螺仪光标完全不动 | `@JavascriptInterface` 方法跑在 WebView 的 JavaBridge 线程，没有 Looper，`SensorManager.registerListener` 拿不到消息循环，回调永不派发 | 注册/注销统一 `post` 到主线程 Handler，并显式把 Handler 传给 `registerListener` |
+| 陀螺仪移动光标周期性「卡一下」 | 电视端 `/cmd` 限流 20 次/秒，而 App 按 33ms（≈30 次/秒）发 `pointer-abs`，超出的被 429 丢弃 | 电视端限流放宽到 60 次/秒；App 侧 33ms 合帧、变化 <0.2% 不发 |
+| 顶部标题与状态栏时间重叠 | 自定义顶栏不是 `TopAppBar`，不自动吃 window insets | 顶栏加 `statusBarsPadding()`；`enableEdgeToEdge` 显式用 `SystemBarStyle.dark` 防止浅色系统下图标变深 |
+| 「点一下检查」点了没反应 | 点击挂在右侧文字的 `clickable(enabled=false)` 上，禁用的 clickable 仍消费手势，外层 Row 收不到 | 点击统一挂整行，禁用状态用 `enabled` 控制外层而不是内层 |
 
 其他实现细节：
 
@@ -217,9 +236,9 @@ storeFile=keystore/hongguo_remote.jks
 keyAlias=hongguo_remote
 ```
 
-流程：改 `app/build.gradle.kts` 里的 `versionCode` / `versionName` → 构建 release → 取 `arm64-v8a` 包 → `adb install -r`。
+流程：改 `app/build.gradle.kts` 里的 `versionCode` / `versionName` → 构建 release（测试包带 `-Pbeta=N`，正式包不带）→ 取 `arm64-v8a`、`armeabi-v7a` 两个包 → `adb install -r`。
 
-对外分发走 GitHub Releases（APK 不入库）：把 APK 命名成 `hongguo-remote-<版本>-arm64-v8a.apk` 后挂到对应 tag，形如 [v1.0.9](https://github.com/jycao2/hongguoTV-remote/releases/tag/v1.0.9)。
+对外分发走 GitHub Releases（APK 不入库）：命名成 `hongguo-remote-<版本>-<abi>.apk` 后挂到对应 tag，形如 [v1.1.0](https://github.com/jycao2/hongguoTV-remote/releases/tag/v1.1.0)（资产：`arm64-v8a`、`armeabi-v7a`）。
 
 密钥文件必须单独备份：同名应用后续所有更新包都依赖这一个 keystore，丢了就无法覆盖安装。
 
@@ -230,3 +249,5 @@ keyAlias=hongguo_remote
 - **地址取决于电视端 token**：电视端 0.26.x 起把遥控 token 落盘复用并放宽空闲回收，正常情况下地址长期不变；若在电视端清除数据或重装 APK，token 会重新生成，旧地址失效，需重新扫码导入
 - **电视端未升级时可能连不上**：遥控服务由电视端提供，手机端只是入口。电视端旧版本若无遥控 Hub，扫码得到的地址无法打开——先在电视端升级到支持「手机遥控」的版本
 - **H5 依赖托管链接**：链接本身长期有效，但若要彻底解耦，`web/index.html` 是单文件、可整体迁移到任意 HTTPS 静态托管；Android 版即为此场景的离线备份
+- **指向模式只能在本 Android App 内用**：电视遥控页是 `http://局域网IP`，浏览器在非安全上下文下不触发 `deviceorientation`；网页要读传感器必须先给电视套 HTTPS 证书，目前没做
+- **指向模式要求电视端 ≥ `0.37.4-ptr30`**：`/caps`、`pointer-abs`、`pointer.center|hide` 都由电视端提供。旧电视会经 `/caps` 探测后自动退回相对位移，功能可用但手感差（会漂、到不了角落）
