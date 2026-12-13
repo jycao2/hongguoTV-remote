@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -66,10 +67,16 @@ fun MineScreen(nav: NavHostController, viewModel: MineViewModel) {
                 Text("当前版本", color = Hg.Text, fontSize = 15.sp, modifier = Modifier.weight(1f))
                 Text(viewModel.versionName, color = Hg.Muted, fontSize = 14.sp)
             }
+            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(Hg.Line))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(enabled = updateState !is UpdateState.Checking) { viewModel.checkUpdate() }
+                    // 整行可点：之前把点击挂在右侧那行灰字上，文字自身 clickable(enabled=false) 会吞掉手势，
+                    // 结果点「点一下检查」完全没反应（2026-12-13 反馈）
+                    .clickable(enabled = updateState !is UpdateState.Checking) {
+                        if (updateState is UpdateState.HasUpdate) showUpdate = true
+                        else viewModel.checkUpdate()
+                    }
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -79,20 +86,18 @@ fun MineScreen(nav: NavHostController, viewModel: MineViewModel) {
                         is UpdateState.Checking -> "检查中…"
                         is UpdateState.Latest -> "已是最新"
                         is UpdateState.HasUpdate -> "有新版本 ${s.newVersion}"
-                        is UpdateState.Error -> "检查失败"
+                        is UpdateState.Error -> "检查失败，点此重试"
                         is UpdateState.Idle -> "点一下检查"
                     },
                     fontSize = 14.sp,
-                    fontWeight = if (updateState is UpdateState.HasUpdate) FontWeight.SemiBold else FontWeight.Normal,
                     color = when (val s = updateState) {
                         is UpdateState.HasUpdate -> Hg.Red2
                         is UpdateState.Error -> Hg.Red2
                         is UpdateState.Latest -> Hg.Green
+                        // 待点状态用强调色：灰色字看着像禁用，用户以为点不动
+                        is UpdateState.Idle -> Hg.Red2
                         else -> Hg.Muted
-                    },
-                    modifier = Modifier.clickable(
-                        enabled = updateState is UpdateState.HasUpdate
-                    ) { showUpdate = true }
+                    }
                 )
             }
         }
