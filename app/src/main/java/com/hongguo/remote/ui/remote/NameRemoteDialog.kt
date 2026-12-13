@@ -1,18 +1,15 @@
 package com.hongguo.remote.ui.remote
 
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.hongguo.remote.ui.common.HgDialog
+import com.hongguo.remote.ui.common.HgTextField
 
 /**
- * 扫码成功后命名遥控器的弹窗。
- *
- * @param suggested  二维码中携带的推荐名称（可为空）
- * @param defaultName 默认名称（如 host:port）
- * @param onConfirm  确认并保存
- * @param onDismiss  取消
+ * 扫码成功后命名遥控器：弹窗样式与 H5 的 #nameDialog 一致（深色卡片、输入框、取消/完成）。
  */
 @Composable
 fun NameRemoteDialog(
@@ -23,32 +20,18 @@ fun NameRemoteDialog(
 ) {
     var name by remember { mutableStateOf(suggested ?: defaultName) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("命名遥控器") },
-        text = {
-            Column {
-                Text("为该红果TV设备起一个名字，便于识别。")
-                Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    singleLine = true,
-                    label = { Text("遥控器名称") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onConfirm(name.ifBlank { defaultName }) },
-                enabled = name.isNotBlank()
-            ) {
-                Text("完成")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
-        }
-    )
+    HgDialog(
+        title = "命名遥控器",
+        message = "为该红果TV设备起一个名字，便于识别。",
+        cancelText = "取消",
+        confirmText = "完成",
+        onCancel = onDismiss,
+        onConfirm = { onConfirm(name.ifBlank { defaultName }) }
+    ) {
+        HgTextField(
+            value = name,
+            placeholder = "例如：客厅电视",
+            onValueChange = { if (it.length <= 20) name = it }
+        )
+    }
 }

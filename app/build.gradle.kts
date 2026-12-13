@@ -22,8 +22,11 @@ android {
         applicationId = "com.hongguo.remote"
         minSdk = 24
         targetSdk = 34
-        versionCode = 11
-        versionName = "1.1.0"
+        // 版本号规则（用户 2026-12-13）：测试包版本名带 -beta<N>，正式包不带后缀
+        // ./gradlew assembleRelease -Pbeta=1  → 1.1.0-beta1
+        // ./gradlew assembleRelease           → 1.1.0
+        versionCode = 12
+        versionName = "1.1.0" + if (project.hasProperty("beta")) "-beta${project.property("beta")}" else ""
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

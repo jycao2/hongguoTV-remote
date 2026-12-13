@@ -22,6 +22,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.hongguo.remote.ui.common.Hg
+import com.hongguo.remote.ui.common.HgHeader
 import com.hongguo.remote.ui.mine.MineScreen
 import com.hongguo.remote.ui.navigation.Screen
 import com.hongguo.remote.ui.remote.RemoteControlRoute
@@ -68,18 +70,13 @@ private fun AppRoot() {
     }
 
     Scaffold(
+        containerColor = Hg.Bg,
         topBar = {
-            if (title != null) {
-                TopAppBar(
-                    title = { Text(title, style = MaterialTheme.typography.titleLarge) },
-                    actions = {
-                        if (currentRoute == Screen.Remote.route) {
-                            IconButton(onClick = { nav.navigate(Screen.Scan.route) }) {
-                                Icon(Icons.Default.QrCodeScanner, contentDescription = "扫码添加遥控器")
-                            }
-                        }
-                    }
-                )
+            when (currentRoute) {
+                // 遥控页用 H5 的品牌栏（logo + 红果遥控 + 扫一扫胶囊）
+                Screen.Remote.route -> HgHeader(onScan = { nav.navigate(Screen.Scan.route) })
+                Screen.Mine.route -> HgHeader(titleLead = "我的", titleAccent = "", showLogo = false)
+                else -> Unit
             }
         },
         bottomBar = {

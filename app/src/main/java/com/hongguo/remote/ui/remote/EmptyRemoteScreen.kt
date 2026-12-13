@@ -1,35 +1,35 @@
 package com.hongguo.remote.ui.remote
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Tv
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.hongguo.remote.ui.common.Hg
 
 /**
- * "遥控"模块空态：圆形图标 + 标题 + 说明 + 主按钮。
- *
- * 以前只有一颗巨大的扫码图标按钮，用户看不出点进去干什么（2026-12-12 按系统风格重做）。
+ * 空态：照 H5 的 .empty —— 圆角图标块 + 红色渐变大按钮 + 两行说明（第二行红色提醒同一 WiFi）。
  */
 @Composable
 fun EmptyRemoteScreen(onScan: () -> Unit) {
@@ -42,43 +42,43 @@ fun EmptyRemoteScreen(onScan: () -> Unit) {
     ) {
         Box(
             modifier = Modifier
-                .size(104.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer),
+                .size(96.dp)
+                .clip(RoundedCornerShape(26.dp))
+                .background(Hg.Card)
+                .border(2.dp, Hg.Red.copy(alpha = 0.55f), RoundedCornerShape(26.dp)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 Icons.Filled.Tv,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.size(48.dp)
+                tint = Hg.Red,
+                modifier = Modifier.size(52.dp)
             )
         }
-        Spacer(Modifier.height(24.dp))
-        Text(
-            "还没有添加电视",
-            style = MaterialTheme.typography.headlineSmall,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(10.dp))
-        Text(
-            "在电视上打开「我的 → 手机遥控」，用手机扫二维码导入；之后点一下卡片就能遥控。",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(28.dp))
-        Button(
-            onClick = onScan,
-            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp)
+        Spacer(Modifier.height(22.dp))
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(14.dp))
+                .background(Brush.linearGradient(listOf(Hg.Red2, Hg.Red)))
+                .clickable(onClick = onScan)
+                .padding(horizontal = 46.dp, vertical = 14.dp),
+            contentAlignment = Alignment.Center
         ) {
-            Icon(
-                Icons.Filled.QrCodeScanner,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(Modifier.width(8.dp))
-            Text("扫描二维码")
+            Text("扫一扫", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
         }
+        Spacer(Modifier.height(16.dp))
+        Text(
+            "扫描红果TV手机遥控二维码导入遥控界面",
+            color = Hg.Muted,
+            fontSize = 14.sp,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "手机需与电视连接同一 WiFi",
+            color = Hg.Red2,
+            fontSize = 14.sp,
+            textAlign = TextAlign.Center
+        )
     }
 }
