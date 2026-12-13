@@ -1,0 +1,4 @@
+<resources>
+    <!-- 与 Compose 主题一致：浅色白底、深色 H5 底，避免启动闪白/闪黑 -->
+    <color name="window_bg">#FFFFFF</color>
+</resources>
