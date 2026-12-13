@@ -1,6 +1,5 @@
 package com.hongguo.remote.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -91,7 +90,8 @@ private val AppShapes = Shapes(
 
 @Composable
 fun HongguoRemoteTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    // H5 只有深色一套，App 也固定深色：跟系统走的话浅色手机上是白页面，和 H5 完全两个观感
+    darkTheme: Boolean = true,
     content: @Composable () -> Unit
 ) {
     MaterialTheme(

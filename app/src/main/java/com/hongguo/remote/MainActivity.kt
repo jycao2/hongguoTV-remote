@@ -34,8 +34,11 @@ import com.hongguo.remote.ui.viewmodel.RemoteViewModel
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // 边到边：底部导航栏延伸到系统手势区，系统栏配色由 Material 自动处理
-        enableEdgeToEdge()
+        // 边到边 + 强制深色系统栏：App 固定深色主题，系统浅色模式下不能跟着变白图标
+        enableEdgeToEdge(
+            statusBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
         setContent {
             HongguoRemoteTheme {
                 AppRoot()
